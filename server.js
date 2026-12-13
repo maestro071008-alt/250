@@ -5,7 +5,8 @@ const crypto = require('crypto');
 const game = require('./game');
 
 const PORT = process.env.PORT || 3000;
-const PAUSE = Number(process.env.TRICK_PAUSE_MS || 2500);
+const PAUSE = Number(process.env.ROUND_PAUSE_MS || 2500);
+const AUTO_DELAY = Number(process.env.AUTO_PLAY_MS || 800);
 const rooms = new Map();
 
 function send(res, status, body) {
@@ -20,6 +21,20 @@ function broadcast(room) {
     const data = `data: ${JSON.stringify({ ...game.viewFor(room.g, seat), code: room.code, online })}\n\n`;
     for (const res of p.streams) res.write(data);
   });
+}
+
+// Timed steps: collecting a finished round, and playing the last cards.
+function advance(room) {
+  const g = room.g;
+  const wait = g.resolving ? PAUSE : game.lastRound(g) ? AUTO_DELAY : 0;
+  if (!wait || room.timer) return;
+  room.timer = setTimeout(() => {
+    room.timer = null;
+    if (g.resolving) game.clearTrick(g);
+    else game.play(g, g.turn, g.hands[g.turn][0]);
+    broadcast(room);
+    advance(room);
+  }, wait);
 }
 
 function join({ name, code }) {
@@ -66,12 +81,13 @@ function act(room, seat, m) {
     case 'call': game.call(g, seat, m.trump, m.friends); break;
     case '250': game.answer250(g, seat, m.yes === true); break;
     case 'play':
+      if (game.lastRound(g)) return { error: 'The last cards are played automatically.' };
       game.play(g, seat, m.card);
-      if (g.resolving) setTimeout(() => { game.clearTrick(g); broadcast(room); }, PAUSE);
       break;
     default: return { error: 'Unknown action.' };
   }
   broadcast(room);
+  advance(room);
 }
 
 function readBody(req) {

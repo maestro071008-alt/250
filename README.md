@@ -19,12 +19,14 @@ Games are held in memory: a server restart ends them.
 - Deck: 5 to A in four suits. J 5, Q 10, K 15, A 20, Queen of Spades 60. Total 250.
 - 5 cards each, then bidding in turns from the player after the dealer. Minimum 150, steps of 5.
   Passing takes you out. If all five pass, the cards are dealt again.
-- The bidder picks trump and two friend cards (never the Ace of Spades, never a card already held).
+- The bidder picks trump and two friend cards (never a card already held; the Ace of Spades only in a 250 game).
   If a called card arrives in the bidder's own last 3 cards, the bidder has one friend fewer.
   One player may hold both called cards.
 - 3 more cards each. Then anyone may call 250 and pick new trump and friends. First call wins.
 - The bidder leads. Follow suit if possible; otherwise play anything. Trumping is not compulsory.
-- Friends are not announced until the game ends. Players work it out from the cards played.
+- A friend is revealed on playing their called card. There are 8 rounds; the last is played automatically.
+- If anyone has no face card (J, Q, K or A) after 8 cards, the game is forfeited and dealt again.
+- A team that wins a 250 game gets a party popper animation on every screen.
 - The bidder's team must reach the bid. No running score is kept.
 
 `npm test` plays 20,000 random rounds against the rules.
