@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dhaai Sau</title>
+<link href="https://fonts.googleapis.com/css2?family=Rozha+One&family=Mukta:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--table:#1d2250;--panel:#282e66;--line:#454c8c;--ink:#f3f1ff;--muted:#aeb2dd;--gold:#f4b23f;--card:#fdfcf8;--black:#15172b;--red:#c42440}
+*{box-sizing:border-box}
+body{margin:0;background:var(--table);color:var(--ink);font:16px/1.45 Mukta,system-ui,sans-serif;padding:16px}
+main{max-width:760px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+h1,h2{font-family:'Rozha One',Georgia,serif;font-weight:400;margin:0;line-height:1.2}
+h1{font-size:2.6rem;color:var(--gold)}h2{font-size:1.35rem}
+p{margin:0}.muted{color:var(--muted)}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.panel{background:var(--panel);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,input,select{font:inherit;border-radius:8px;border:1px solid var(--line);padding:9px 14px;background:var(--table);color:var(--ink)}
+button{cursor:pointer;font-weight:600}
+button.main{background:var(--gold);border-color:var(--gold);color:var(--black)}
+button:disabled{opacity:.4;cursor:default}
+button[aria-pressed=true]{outline:3px solid var(--gold)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.seats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.seat{border:2px solid var(--line);border-radius:10px;padding:8px 4px;text-align:center;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px}
+.seat.turn{border-color:var(--gold);background:var(--panel)}
+.seat b{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seat small{color:var(--muted);line-height:1.25}
+.card{width:54px;height:78px;padding:4px 6px;border-radius:8px;background:var(--card);color:var(--black);border:0;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;font-weight:700;line-height:1;position:relative;box-shadow:0 2px 5px #0006;flex:none}
+.card .r{font-size:1.15rem}.card .s{font-size:1.7rem;align-self:center}
+.card .p{position:absolute;top:4px;right:5px;font-size:.68rem;color:#6b5a2b}
+.card.red{color:var(--red)}
+.card.queen{background:linear-gradient(160deg,#ffe29a,#f4b23f)}
+button.card:disabled{opacity:.45}
+@media (hover:hover){button.card:not(:disabled):hover{box-shadow:0 0 0 3px var(--gold)}}
+.slot{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.blank{width:54px;height:78px;max-width:100%;border:2px dashed var(--line);border-radius:8px}
+.slot .card{max-width:100%}
+.slot.win .card{outline:4px solid var(--gold)}
+.hand{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;padding-top:6px}
+.picker{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px}
+.picker button{padding:6px 0;background:var(--card);color:var(--black);min-width:0;font-size:.9rem}
+.picker button.red{color:var(--red)}
+.picker button[aria-pressed=true]{background:var(--gold)}
+#error{color:#ffb3bd;min-height:1.4em;text-align:center}
+@media (max-width:520px){body{padding:12px 16px}.picker{grid-template-columns:repeat(5,minmax(0,1fr))}.hand .card{width:calc(25% - 6px);max-width:70px;height:86px}.seat{font-size:.82rem}}
+
+</style>
+</head>
+<body>
+<main id="app"></main>
+<p id="error" role="alert"></p>
+<script>
+const SYM = { S: '♠', H: '♥', C: '♣', D: '♦' };
+const SUIT = { S: 'Spades', H: 'Hearts', C: 'Clubs', D: 'Diamonds' };
+const RANKS = ['A', 'K', 'Q', 'J', '10', '9', '8', '7', '6', '5'];
+const app = document.getElementById('app');
+let session = null, state = null, source = null;
+let pick = { trump: null, friends: [] }, pickKey = '';
+try { session = JSON.parse(sessionStorage.getItem('ds')); } catch {}
+
+function h(tag, props, ...kids) {
+  const el = Object.assign(document.createElement(tag), props || {});
+  el.append(...kids.flat().filter(k => k !== null && k !== false && k !== undefined));
+  return el;
+}
+const btn = (label, onclick, props) => h('button', { type: 'button', onclick, ...props }, label);
+const isRed = s => s === 'H' || s === 'D';
+const label = c => c.slice(0, -1) + SYM[c.slice(-1)];
+const value = c => c === 'QS' ? 60 : ({ J: 5, Q: 10, K: 15, A: 20 }[c.slice(0, -1)] || 0);
+
+function card(c, onclick, disabled) {
+  const s = c.slice(-1), r = c.slice(0, -1);
+  const el = h(onclick ? 'button' : 'div', { className: 'card' + (isRed(s) ? ' red' : '') + (c === 'QS' ? ' queen' : '') },
+    h('span', { className: 'r' }, r), value(c) ? h('span', { className: 'p' }, String(value(c))) : null, h('span', { className: 's' }, SYM[s]));
+  el.setAttribute('aria-label', `${r} of ${SUIT[s]}`);
+  if (onclick) { el.type = 'button'; el.onclick = onclick; el.disabled = disabled; }
+  return el;
+}
+
+function showError(msg) { document.getElementById('error').textContent = msg || ''; }
+
+async function post(url, body) {
+  showError('');
+  try {
+    const res = await fetch(url, { method: 'POST', body: JSON.stringify(body) });
+    const out = await res.json();
+    if (!res.ok) { showError(out.error); return null; }
+    return out;
+  } catch { showError("Couldn't reach the server. Check your connection and try again."); return null; }
+}
+const send = (type, extra) => post('/api/action', { ...session, type, ...extra });
+
+function connect() {
+  source = new EventSource(`/api/events?code=${session.code}&token=${session.token}`);
+  source.onopen = () => showError('');
+  source.onmessage = e => { state = JSON.parse(e.data); render(); };
+  source.onerror = () => {
+    if (source.readyState === EventSource.CLOSED) { leave(); showError('That table has closed. Join or create a new one.'); }
+    else showError('Connection lost. Reconnecting…');
+  };
+}
+
+function leave() {
+  source?.close();
+  session = state = null;
+  try { sessionStorage.removeItem('ds'); } catch {}
+  home();
+}
+
+function home() {
+  const name = h('input', { id: 'name', maxLength: 16, placeholder: 'Your name', autocomplete: 'nickname' });
+  const code = h('input', { id: 'code', maxLength: 4, placeholder: 'Room code', value: new URLSearchParams(location.search).get('room') || '' });
+  const enter = async join => {
+    if (join && !code.value.trim()) return showError('Enter the room code your friend shared.');
+    const out = await post('/api/join', { name: name.value, code: join ? code.value : '' });
+    if (!out) return;
+    session = out;
+    try { sessionStorage.setItem('ds', JSON.stringify(out)); } catch {}
+    connect();
+  };
+  app.replaceChildren(
+    h('h1', null, 'Dhaai Sau'),
+    h('p', { className: 'muted' }, 'Five players. 250 points. Bid, call your friends, and take the Queen of Spades.'),
+    h('div', { className: 'panel' }, name,
+      h('div', { className: 'row' }, btn('Create a table', () => enter(false), { className: 'main' })),
+      h('div', { className: 'row' }, code, btn('Join table', () => enter(true)))),
+    rules());
+}
+
+function rules() {
+  return h('div', { className: 'panel' }, h('h2', null, 'How to play'),
+    h('p', null, 'The deck is 5 to Ace in four suits. J is 5 points, Q 10, K 15, A 20, and the Queen of Spades 60.'),
+    h('p', null, 'You get 5 cards and bid (150 to 250). The winner picks trump and two friend cards, then 3 more cards are dealt. Anyone may then call 250 and take over.'),
+    h('p', null, 'The bidder leads. Follow suit if you can. Friends are not announced until the game ends, so watch the cards to work out who is on which side.'));
+}
+
+function seats(v) {
+  return h('div', { className: 'seats' }, [0, 1, 2, 3, 4].map(k => {
+    const i = (v.seat + k) % 5;
+    const friend = v.phase === 'done' && v.result.team.includes(i);
+    let status = '';
+    if (!v.online[i]) status = 'offline';
+    else if (v.phase === 'bidding') status = v.passed[i] ? 'passed' : v.bidder === i ? `bid ${v.bid}` : '';
+    else if (v.phase !== 'lobby') status = i === v.bidder ? 'bidder' : friend ? 'friend' : '';
+    const inTrick = v.trick.find(t => t.seat === i);
+    return h('div', { className: 'slot' + (v.trickWinner === i ? ' win' : '') },
+      h('div', { className: 'seat' + (v.turn === i ? ' turn' : ''), style: 'width:100%' },
+        h('b', null, k === 0 ? 'You' : v.names[i] || 'Empty'),
+        h('small', null, status || ' '),
+        h('small', null, ['playing', 'done'].includes(v.phase) ? `${v.won[i]} pts` : ' ')),
+      v.phase === 'playing' ? (inTrick ? card(inTrick.card) : h('div', { className: 'blank' })) : null);
+  }));
+}
+
+function contract(v) {
+  if (!v.trump) return null;
+  const who = f => v.phase !== 'done' ? '' : ` (${v.names[f.playedBy]})`;
+  return h('div', { className: 'panel' },
+    h('p', null, h('b', null, `${v.names[v.bidder]} needs ${v.bid}`), ` · Trump: ${SYM[v.trump]} ${SUIT[v.trump]}`),
+    h('p', null, 'Friend cards: ', v.friends.map(f => label(f.card) + who(f)).join(', ')),
+    v.phase === 'playing' ? h('p', { className: 'muted' }, `Friends are revealed after the last trick. Trick ${Math.min(v.tricksPlayed + 1, 8)} of 8.`) : null);
+}
+
+function callPanel(v) {
+  const key = v.code + v.phase + v.hand.join();
+  if (key !== pickKey) { pickKey = key; pick = { trump: null, friends: [] }; }
+  const trumps = ['S', 'H', 'C', 'D'].map(s => btn(`${SYM[s]} ${SUIT[s]}`, () => { pick.trump = s; render(); }, { ariaPressed: String(pick.trump === s) }));
+  const grid = ['S', 'H', 'C', 'D'].map(s => h('div', { className: 'picker' }, RANKS.map(r => {
+    const c = r + s, on = pick.friends.includes(c);
+    return btn(label(c), () => {
+      pick.friends = on ? pick.friends.filter(x => x !== c) : [...pick.friends, c].slice(-2);
+      render();
+    }, { className: isRed(s) ? 'red' : '', ariaPressed: String(on), disabled: c === 'AS' || v.hand.includes(c) });
+  })));
+  return h('div', { className: 'panel' },
+    h('h2', null, v.phase === 'calling250' ? 'You called 250. Pick trump and friends' : 'You won the bid. Pick trump and friends'),
+    h('div', { className: 'row' }, trumps),
+    h('p', { className: 'muted' }, `Friend cards (${pick.friends.length} of 2). You can't call ${label('AS')} or a card you hold.`),
+    grid,
+    h('div', { className: 'row' }, btn('Confirm call', () => send('call', pick), { className: 'main', disabled: !pick.trump || pick.friends.length !== 2 })));
+}
+
+function actions(v) {
+  const me = v.seat, who = v.turn === null ? '' : v.names[v.turn];
+  const panel = (...k) => h('div', { className: 'panel' }, k);
+  if (v.phase === 'lobby') {
+    const link = `${location.origin}/?room=${v.code}`;
+    const copy = btn('Copy invite link', () => navigator.clipboard?.writeText(link).then(() => copy.textContent = 'Copied', () => showError(link)));
+    if (!navigator.clipboard) copy.onclick = () => showError(link);
+    return panel(h('h2', null, `Room code ${v.code}`), h('p', null, `${v.names.length} of 5 players have joined.`),
+      h('div', { className: 'row' }, copy, btn('Deal the cards', () => send('start'), { className: 'main', disabled: v.names.length !== 5 })));
+  }
+  if (v.phase === 'bidding') {
+    if (v.turn !== me) return panel(h('p', null, `Waiting for ${who} to bid.`));
+    const opts = [];
+    for (let a = v.minBid; a <= v.maxBid; a += v.step) opts.push(h('option', { value: a }, String(a)));
+    const sel = h('select', { id: 'bid', ariaLabel: 'Your bid' }, opts);
+    return panel(h('h2', null, 'Your bid'), h('div', { className: 'row' }, sel,
+      btn('Place bid', () => send('bid', { amount: Number(sel.value) }), { className: 'main' }), btn('Pass', () => send('pass'))));
+  }
+  if (v.phase === 'calling' || v.phase === 'calling250') {
+    return v.bidder === me ? callPanel(v) : panel(h('p', null, `${v.names[v.bidder]} is choosing trump and friends.`));
+  }
+  if (v.phase === 'window250') {
+    if (v.answered[me]) return panel(h('p', null, 'Waiting for the others to decide about 250.'));
+    return panel(h('h2', null, 'Call 250?'), h('p', null, 'If you call it, you become the bidder, pick new trump and friends, and your team needs every point.'),
+      h('div', { className: 'row' }, btn('No, play on', () => send('250', { yes: false }), { className: 'main' }),
+        btn('Call 250', e => {
+          const b = e.currentTarget;
+          if (b.dataset.sure) send('250', { yes: true });
+          else { b.dataset.sure = 1; b.textContent = 'Tap again to call 250'; }
+        })));
+  }
+  if (v.phase === 'playing') {
+    return panel(h('p', null, v.trickWinner !== null ? 'Collecting the trick…' : v.turn === me ? h('b', null, 'Your turn. Tap a card.') : `Waiting for ${who}.`));
+  }
+  const r = v.result;
+  return panel(h('h2', null, r.made ? `${v.names[v.bidder]}'s team made the bid` : `${v.names[v.bidder]}'s team fell short`),
+    h('p', null, `${r.total} points against a bid of ${v.bid}.`),
+    h('p', null, `Team: ${r.team.map(s => v.names[s]).join(', ')}`),
+    h('div', { className: 'row' }, btn('Deal next round', () => send('start'), { className: 'main' })));
+}
+
+function render() {
+  const v = state;
+  if (!v) return home();
+  const focus = document.activeElement?.id, chosen = document.getElementById('bid')?.value;
+  app.replaceChildren(
+    h('header', null, h('h2', null, 'Dhaai Sau'), h('span', { className: 'muted' }, `Room ${v.code}`), btn('Leave', leave)),
+    seats(v),
+    v.note ? h('p', { className: 'muted', role: 'status', style: 'text-align:center' }, v.note) : '',
+    contract(v) || '',
+    actions(v),
+    h('div', { className: 'hand' }, v.hand.map(c => v.phase === 'playing' ? card(c, () => send('play', { card: c }), !v.legal.includes(c)) : card(c))));
+  const sel = document.getElementById('bid');
+  if (sel && chosen && [...sel.options].some(o => o.value === chosen)) sel.value = chosen;
+  if (focus) document.getElementById(focus)?.focus();
+}
+
+if (session) connect(); else home();
+</script>
+</body>
+</html>
